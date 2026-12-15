@@ -1,0 +1,62 @@
+from pathlib import Path
+from tempfile import gettempdir
+from playwright.sync_api import sync_playwright
+with sync_playwright() as pw:
+ b=pw.chromium.launch(executable_path='/usr/bin/chromium')
+ c=b.new_context(is_mobile=True,has_touch=True,locale='zh-TW',timezone_id='Asia/Taipei')
+ p=c.new_page()
+ p.set_default_timeout(4000)
+ p.on('pageerror',lambda err:print(err))
+ p.clock.set_fixed_time('2026-06-01T02:00:00Z')
+ p.goto('http://127.0.0.1:8081/')
+ ev=p.evaluate
+ ev('navigator.serviceWorker.ready.then(()=>true)')
+ ev("""localStorage.pokedays=JSON.stringify({name:'北海道之旅',start:Date.now()-4*86400000-12345,end:Date.now()+6*86400000,claimed:4,dex:['百變怪','百變怪','皮卡丘','夢幻']})""")
+ p.reload()
+ data=lambda:ev('JSON.parse(localStorage.pokedays)')
+ click=p.click
+ shot=lambda name:p.screenshot(path=Path(gettempdir())/(name+'.png'))
+ for w,h in [(320,568),(375,667),(430,932),(390,844)]:
+  p.set_viewport_size(dict(width=w,height=h))
+  for tab in ['book','settings','nest','home']:
+   click('[data-page='+tab+']')
+   assert ev('document.documentElement.scrollWidth<=innerWidth'),(w,tab)
+   assert ev('document.querySelector("nav").getBoundingClientRect().bottom<=innerHeight+1')
+  print(w,'ok')
+ shot('home')
+ p.clock.set_fixed_time('2026-06-01T13:00:00Z')
+ ev('tick()')
+ shot('night')
+ p.clock.set_fixed_time('2026-06-01T02:00:00Z')
+ ev('tick()')
+ click('#shortcut')
+ shot('egg')
+ click('#hatch')
+ p.wait_for_timeout(1750)
+ assert data()['starterUsed'] and data()['claimed']==4 and len(data()['dex'])==5
+ shot('result')
+ p.reload()
+ click('[data-page=nest]')
+ assert p.is_disabled('#hatch')
+ click('[data-page=book]')
+ shot('book')
+ click('#dex button:first-child')
+ click('#pet')
+ assert '♡' in p.inner_text('#msg')
+ for change in (False,True):
+  click('[data-page=settings]')
+  p.fill('#title','海邊')
+  if change:p.fill('#start','2026-06-01T09:00')
+  click('form button')
+  p.wait_for_selector('#home')
+  assert data()['claimed']==(0 if change else 4)
+  click('#shortcut')
+  assert p.is_disabled('#hatch')
+ p.clock.set_fixed_time('2026-06-02T02:00:00Z')
+ ev('Math.random=()=>0; tick()')
+ click('#hatch')
+ p.wait_for_function('JSON.parse(localStorage.pokedays).claimed===1')
+ c.set_offline(True)
+ p.reload()
+ assert data()['shiny']['百變怪']==1 and len(data()['dex'])==6 and p.inner_text('#name')=='海邊'
+ print(ev('caches.keys()'),'offline ok')
