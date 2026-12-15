@@ -1,1 +1,20 @@
-const C='pokedays-v1';const F=['./','./index.html','./manifest.webmanifest','./icon-192.png','./icon-512.png'];self.addEventListener('install',e=>e.waitUntil(caches.open(C).then(c=>c.addAll(F)).then(()=>self.skipWaiting())));self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x.startsWith('pokedays-')&&x!==C).map(x=>caches.delete(x)))).then(()=>self.clients.claim())));self.addEventListener('fetch',e=>{if(e.request.method==='GET'&&new URL(e.request.url).origin===self.location.origin){e.respondWith(fetch(e.request).then(r=>{if(r.ok){const copy=r.clone();caches.open(C).then(c=>c.put(e.request,copy)).catch(()=>{});}return r;}).catch(()=>caches.match(e.request).then(r=>r||(e.request.mode==='navigate'?caches.match('./index.html'):Response.error()))));}});
+const version = 'pokedays-v1.2-1'
+const assets = ['./','./index.html','./app.js','./style.css','./manifest.webmanifest','./icon-192.png','./icon-512.png']
+self.addEventListener('install', event => event.waitUntil(
+  caches.open(version).then(cache => cache.addAll(assets.map(path=>new Request(path,{cache:'reload'}))))
+    .then(()=>self.skipWaiting())
+))
+self.addEventListener('activate', event => event.waitUntil(
+  caches.keys().then(keys => Promise.all(keys.filter(k=>k.startsWith('pokedays-') && k!==version)
+    .map(k=>caches.delete(k)))).then(()=>self.clients.claim())
+))
+self.addEventListener('fetch', event => {
+  const request=event.request
+  if(request.method!=='GET'||!request.url.startsWith(self.registration.scope))return
+  event.respondWith(caches.open(version).then(async cache=>{
+    const hit=await cache.match(request,{ignoreSearch:true})
+    if(hit)return hit
+    if(request.mode==='navigate')return cache.match('./index.html')
+    return fetch(request)
+  }))
+})
